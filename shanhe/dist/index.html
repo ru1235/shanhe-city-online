@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f2e9">
+  <meta name="description" content="2–4 人联机对战，在内外双圈走访 63 座城市，经营地方文化小店。">
+  <title>山河大富翁</title>
+  <link rel="stylesheet" href="style.css?v=skills">
+  <script src="regions.js" defer></script>
+  <script src="cities.js" defer></script>
+  <script src="match-play.js" defer></script>
+  <script src="skills.js" defer></script>
+  <script src="game.js?v=skills" defer></script>
+  <script src="ui.js?v=skills" defer></script>
+  <script src="play-ui.js?v=skills" defer></script>
+  <script src="skills-ui.js" defer></script>
+  <script src="online.js?v=skills" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="header-inner">
+      <a class="brand" href="#" aria-label="返回棋盘顶部">
+        <span class="brand-seal" aria-hidden="true">山</span>
+        <span><strong>山河大富翁</strong><small>中国风物联机桌游</small></span>
+      </a>
+      <nav class="header-tools" aria-label="游戏菜单">
+        <button type="button" class="text-button" data-open="almanac"><span class="nav-icon" aria-hidden="true">▤</span>风物图鉴</button>
+        <button type="button" class="text-button" data-open="rules"><span class="nav-icon question-icon" aria-hidden="true">?</span>游戏规则</button>
+        <button type="button" class="outline-button new-button" id="lobby-button" data-action="pause-room" hidden>暂离房间</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section id="lobby" class="lobby-layout" aria-label="联机大厅">
+      <div class="lobby-art">
+        <div class="art-line"></div>
+        <div class="lobby-title">
+          <p>2–4 人联机 · 个人赛与双人组队</p>
+          <h1>山河大富翁<sup aria-hidden="true">遊</sup></h1>
+          <p>内外双圈，走访 63 座城市，经营地方文化小店。</p>
+        </div>
+      </div>
+      <section class="panel lobby-panel">
+        <div id="entry-panel">
+          <button type="button" class="primary-button wide-button resume-seat" id="resume-seat" data-action="resume-room" hidden>继续上局</button>
+          <div class="mode-switch" aria-label="联机方式">
+            <button type="button" id="create-mode" data-action="create-mode" aria-pressed="true">创建房间</button>
+            <button type="button" id="join-mode" data-action="join-mode" aria-pressed="false">加入房间</button>
+            <button type="button" id="recover-mode" data-action="recover-mode" aria-pressed="false">续局回房</button>
+          </div>
+          <form class="setup-form" id="create-room">
+            <label class="field">昵称 <input name="name" maxlength="14" placeholder="赤羽旅人（可选）" autocomplete="off"></label>
+            <label class="field">对战方式 <select name="mode"><option value="classic">个人赛</option><option value="teams">双人组队（4 人）</option></select></label>
+            <label class="field">人数上限 <select name="capacity"><option value="2">2 人</option><option value="3">3 人</option><option value="4" selected>4 人</option></select></label>
+            <button type="submit" class="primary-button">创建房间</button>
+          </form>
+          <form class="setup-form" id="join-room" hidden>
+            <label class="field">房间码 <input name="code" maxlength="8" placeholder="输入 8 位房间码" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+            <label class="field">昵称 <input name="name" maxlength="14" placeholder="自动分配（可选）" autocomplete="off"></label>
+            <button type="submit" class="primary-button">加入房间</button>
+          </form>
+          <form class="setup-form" id="recover-room" hidden>
+            <label class="field">房间码 <input name="code" maxlength="8" placeholder="输入 8 位房间码" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+            <label class="field">续局码 <input name="recovery" maxlength="48" placeholder="粘贴你之前生成的续局码" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+            <button type="submit" class="primary-button">回到原座位</button>
+          </form>
+        </div>
+        <div id="waiting-panel" hidden></div>
+        <p id="lobby-message" class="room-message" role="status"></p>
+        <button type="button" class="text-button deck-link" data-open="skill-library">浏览 20 张技能卡</button>
+      </section>
+    </section>
+
+    <div id="arena" hidden>
+    <div class="section-bar">
+      <div class="section-name"><span class="section-mark" aria-hidden="true"></span><h1>山河棋盘</h1></div>
+      <div class="arena-tools">
+        <button type="button" class="progress-link" id="arena-code" data-action="copy" aria-label="复制房间邀请"></button>
+        <button type="button" class="progress-link" data-open="almanac"><span class="footprint-icon" aria-hidden="true">◎</span><span id="footprints">风物足迹</span></button>
+      </div>
+    </div>
+
+    <div class="game-layout">
+      <section class="board-area" aria-label="山河棋盘">
+        <div id="board" class="board">
+          <div class="board-art">
+            <div class="art-line"></div>
+            <div class="board-title">
+              <div class="title-kicker"><span></span><b id="board-kicker">城市双圈</b><span></span></div>
+              <div class="wordmark">山河大富翁<sup aria-hidden="true">遊</sup></div>
+              <p id="board-subtitle">掷骰游中国，落子识风物</p>
+            </div>
+            <div class="art-note"><span></span>点击地块，翻阅地方风物</div>
+          </div>
+        </div>
+        <div class="legend" id="legend" aria-label="棋盘颜色图例"></div>
+      </section>
+
+      <aside class="sidebar" aria-label="对局面板">
+        <section class="panel turn-panel" aria-label="当前回合">
+          <div class="panel-heading"><h2>当前回合</h2><span class="round-pill" id="round">第 1 轮</span></div>
+          <div class="turn-person" id="turn-person"></div>
+          <div class="play-area" id="play-area">
+            <div class="dice" id="dice" aria-label="骰子"></div>
+            <div id="turn-message" class="turn-message" aria-live="polite"></div>
+          </div>
+          <div class="turn-actions" id="turn-actions"></div>
+          <button type="button" id="my-location" class="my-location" data-action="locate-player" aria-controls="board">
+            <span class="my-location-mark" aria-hidden="true">你</span>
+            <span class="my-location-copy"><span>我的位置</span><strong id="my-location-value"></strong></span>
+            <span class="my-location-action" aria-hidden="true">定位</span>
+          </button>
+          <div class="journey-kit" id="journey-kit" hidden>
+            <button type="button" class="kit-home" id="home-button" data-action="locate-home" aria-controls="board">
+              <span>本命城市</span><strong id="home-name"></strong>
+            </button>
+            <button type="button" class="kit-hand" id="hand-button" data-open="skill-hand">
+              <span>技能卡</span><strong id="hand-count"></strong>
+            </button>
+          </div>
+          <div class="match-tools" id="match-tools" hidden>
+            <button type="button" class="soft-button" id="mission-button" data-open="mission"></button>
+            <button type="button" class="soft-button" id="trade-button" data-open="trade"></button>
+            <button type="button" class="soft-button" id="aid-button" data-open="aid" hidden>支援队友</button>
+          </div>
+          <span class="visually-hidden" id="movement-announcement" role="status"></span>
+          <p class="room-message" id="arena-message" role="status"></p>
+        </section>
+
+        <section class="panel players-panel">
+          <div class="panel-heading"><h2>同行旅人</h2><div class="players-tools"><span class="panel-meta" id="mode-label"></span><button type="button" class="text-button small-button" data-action="recovery-dialog">续局码</button></div></div>
+          <div id="players"></div>
+        </section>
+
+        <section class="panel log-panel">
+          <div class="panel-heading"><h2>旅途手记</h2><button class="text-button small-button" type="button" data-open="log">近期记录</button></div>
+          <ol id="log" class="activity"></ol>
+        </section>
+      </aside>
+    </div>
+    </div>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-shell">
+      <button type="button" class="close-button" id="close-dialog" aria-label="关闭">×</button>
+      <div id="dialog-body"></div>
+    </div>
+  </dialog>
+  <noscript><p class="no-script">请启用浏览器的 JavaScript 来游玩《山河大富翁》。</p></noscript>
+</body>
+</html>

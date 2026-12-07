@@ -1,0 +1,17 @@
+{
+  "name": "shanhe-city-online",
+  "main": "rooms.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shanhe-city-online-rooms",
+      "database_id": "00000000-0000-4000-8000-000000000001",
+      "migrations_dir": "./migrations"
+    }
+  ]
+}

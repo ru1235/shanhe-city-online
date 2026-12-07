@@ -1,0 +1,352 @@
+const playerStyles = [
+  { color: '#ad4736', mark: '赤', nickname: '赤羽旅人' },
+  { color: '#316c58', mark: '青', nickname: '青岚旅人' },
+  { color: '#445e89', mark: '蓝', nickname: '蓝舟旅人' },
+  { color: '#8a5c28', mark: '金', nickname: '金桂旅人' },
+];
+const startCash = 500;
+const passBonus = 200;
+const restBonus = 90;
+const quizBonus = 120;
+const upgradeCosts = [110, 160];
+const logLimit = 150;
+const money = (value) => `${value < 0 ? '−' : ''}¥${Math.abs(value).toLocaleString('zh-CN')}`;
+const signedMoney = (value) => value < 0 ? money(value) : `+${money(value)}`;
+const currentPlayer = (game) => game.players[game.current];
+
+function newGame(names, board = cityBoard.id, { mode = 'classic', rng = Math.random } = {}) {
+  const players = names.map((name) => ({
+    name,
+    cash: startCash,
+    position: 0,
+  }));
+  const game = {
+    board, players, current: 0, round: 1, phase: 'roll',
+    dice: null, result: null, drew: {}, holdings: {}, visited: [],
+    log: [{ text: `旅程开启，每位旅人带着 ${money(startCash)} 出发。`, player: null }],
+  };
+  prepareMatchPlay(game, mode, rng);
+  prepareSkills(game, rng);
+  return game;
+}
+
+function record(game, text, player = game.current) {
+  game.log.unshift({ text, player });
+  if (game.log.length > logLimit) game.log.length = logLimit;
+}
+
+function rentFor(game, position, holding = game.holdings[position]) {
+  const tile = boardFor(game).tiles[position];
+  const normal = Math.round(tile.rent * [1, 1.65, 2.35][holding.level]);
+  return game.players[holding.owner].home === position ? Math.round(normal * 1.2) : normal;
+}
+
+function holdingsCount(game, player) {
+  return Object.values(game.holdings).filter((holding) => holding.owner === player).length;
+}
+
+function shopInvestment(tile, holding) {
+  if (holding.invested !== undefined) return holding.invested;
+  const upgrades = upgradeCosts.slice(0, holding.level).reduce((sum, amount) => sum + amount, 0);
+  return tile.price + upgrades;
+}
+
+function netWorth(game, id) {
+  const board = boardFor(game);
+  let total = game.players[id].cash;
+  for (const [position, holding] of Object.entries(game.holdings)) {
+    if (holding.owner === id) {
+      total += shopInvestment(board.tiles[position], holding);
+    }
+  }
+  return total;
+}
+
+function standings(game) {
+  return game.players.map((player, i) => ({ player, id: i, worth: netWorth(game, i) }))
+    .sort((a, b) => Number(Boolean(a.player.bankrupt)) - Number(Boolean(b.player.bankrupt)) || b.worth - a.worth);
+}
+
+function sellShopsToCover(game, id, amount) {
+  const player = game.players[id];
+  if (player.cash >= amount) return;
+  const board = boardFor(game);
+  const shops = Object.entries(game.holdings).filter(([, holding]) => holding.owner === id)
+    .map(([position, holding]) => ({
+      position,
+      value: Math.floor(shopInvestment(board.tiles[position], holding) / 2),
+    })).sort((a, b) => a.value - b.value);
+  for (const { position, value } of shops) {
+    delete game.holdings[position];
+    player.cash += value;
+    record(game, `${player.name} 卖出${board.tiles[position].shop}，收回 ${money(value)}。`, id);
+    if (player.cash >= amount) break;
+  }
+}
+
+function collectPayment(game, amount, creditor = null) {
+  const player = currentPlayer(game);
+  sellShopsToCover(game, game.current, amount);
+  const paid = Math.min(player.cash, amount);
+  player.cash -= paid;
+  if (creditor !== null) game.players[creditor].cash += paid;
+  return paid;
+}
+
+function markBankrupt(game, id, shortfall) {
+  const player = game.players[id];
+  player.cash = 0;
+  player.bankrupt = true;
+  retirePlayerSkills(game, id);
+  record(game, `${player.name} 还差 ${money(shortfall)}，已破产出局。`, id);
+}
+
+function finishIfDecided(game) {
+  if (isTeamGame(game)) {
+    const finalists = teamStandings(game).filter((team) => team.survivors > 0);
+    if (finalists.length > 1) return false;
+    const winner = finalists[0];
+    game.phase = 'ended';
+    game.winnerTeam = winner?.id ?? null;
+    game.result = null;
+    record(game, winner ? `${winner.name} 保有最后在场的旅人，赢得组队赛。` : '两队均已破产，本局结束。', null);
+    return true;
+  }
+  const survivors = game.players.filter((player) => !player.bankrupt);
+  if (survivors.length > 1) return false;
+  const winner = survivors[0];
+  game.phase = 'ended';
+  game.winner = winner ? game.players.indexOf(winner) : null;
+  game.result = null;
+  record(game, winner ? `${winner.name} 成为最后留在场上的旅人，赢得对局。` : '所有旅人均已破产，本局结束。', null);
+  return true;
+}
+
+function bankruptCurrentPlayer(game, shortfall) {
+  markBankrupt(game, game.current, shortfall);
+  if (!finishIfDecided(game)) advanceTurn(game);
+}
+
+function upgradeFixedRoundGame(game) {
+  delete game.limit;
+  if (game.log.length > logLimit) game.log.length = logLimit;
+  game.players.forEach((player, id) => {
+    if (player.cash >= 0) return;
+    // Older games already credited the recipient when recording a negative balance.
+    sellShopsToCover(game, id, 0);
+    if (player.cash < 0) markBankrupt(game, id, -player.cash);
+  });
+  if (!finishIfDecided(game) && currentPlayer(game).bankrupt) advanceTurn(game);
+}
+
+function drawIndex(game, deck, length, rng) {
+  let used = game.drew[deck] ?? [];
+  if (used.length === length) used = [];
+  const available = Array.from({ length }, (_, i) => i).filter((i) => !used.includes(i));
+  const chosen = available[Math.floor(rng() * available.length)];
+  game.drew[deck] = [...used, chosen];
+  return chosen;
+}
+
+function finishAction(game, title, detail = '', kind = 'normal') {
+  game.phase = 'done';
+  game.result = { title, detail, kind };
+}
+
+function resolveProvince(game, tile) {
+  const player = currentPlayer(game);
+  const position = player.position;
+  if (!game.visited.includes(position)) game.visited.push(position);
+  const holding = game.holdings[position];
+  if (!holding) {
+    if (reservedByOther(game, position)) {
+      finishAction(game, `${tile.name}已预留`, `${game.players[game.skill.reservation.seat].name} 使用了「提前选址」。`);
+      return;
+    }
+    game.phase = 'offer';
+    game.result = { title: tile.shop, detail: tile.story, kind: 'buy', cost: tile.price };
+  } else if (holding.owner !== game.current) {
+    game.phase = 'rent';
+    game.result = { amount: rentFor(game, position), owner: holding.owner };
+    if (!skillControls(game, game.current, 8)) payRent(game);
+  } else if (holding.level < upgradeCosts.length) {
+    const cost = upgradeCosts[holding.level];
+    const nextRent = rentFor(game, position, { ...holding, level: holding.level + 1 });
+    game.phase = 'offer';
+    game.result = { title: `升级${tile.shop}`, detail: `租金从 ${money(rentFor(game, position))} 提升到 ${money(nextRent)}。`, kind: 'upgrade', cost };
+  } else {
+    finishAction(game, `${tile.shop}已满级`, tile.story);
+  }
+}
+
+function payRent(game, discount = 0) {
+  if (game.phase !== 'rent') return false;
+  const player = currentPlayer(game);
+  const tile = boardFor(game).tiles[player.position];
+  const { amount, owner } = game.result;
+  const rent = amount - discount;
+  const paid = collectPayment(game, rent, owner);
+  record(game, `${player.name} 向 ${game.players[owner].name} 支付 ${tile.shop}租金 ${money(paid)}。`);
+  if (paid < rent) {
+    bankruptCurrentPlayer(game, rent - paid);
+    return true;
+  }
+  if (game.skill) game.skill.turn.rent = { owner, paid };
+  finishAction(game, `支付租金 ${money(rent)}`, `收租人为${game.players[owner].name}。${tile.story}`, 'rent');
+  return true;
+}
+
+function resolveSpecial(game, tile, rng) {
+  const player = currentPlayer(game);
+  if (tile.type === 'start') {
+    const route = routeFor(boardFor(game), player.position);
+    finishAction(game, `抵达${tile.name}`, `旅费已到账 ${signedMoney(route.bonus)}。`);
+  } else if (tile.type === 'transfer') {
+    finishAction(game, `抵达${tile.name}`, '下次掷骰从这里出发。');
+  } else if (tile.type === 'rest') {
+    player.cash += restBonus;
+    record(game, `${player.name} 在山河驿站补给 ${signedMoney(restBonus)}。`);
+    finishAction(game, `驿站补给 ${signedMoney(restBonus)}`, '休整片刻，再向下一站出发。');
+  } else if (tile.type === 'quiz') {
+    game.phase = 'quiz';
+    game.result = { question: drawIndex(game, 'quiz', questions.length, rng) };
+  } else {
+    if (game.skill && ['market', 'festival'].includes(tile.type)) game.skill.turn.market = true;
+    const deck = decks[tile.type];
+    const [title, detail, amount] = deck[drawIndex(game, tile.type, deck.length, rng)];
+    if (amount < 0) {
+      const paid = collectPayment(game, -amount);
+      record(game, `${player.name} 遇到「${title}」，应付 ${money(-amount)}，实付 ${money(paid)}。`);
+      if (paid < -amount) {
+        bankruptCurrentPlayer(game, -amount - paid);
+        return;
+      }
+    } else {
+      player.cash += amount;
+      record(game, `${player.name} 遇到「${title}」 ${signedMoney(amount)}。`);
+    }
+    finishAction(game, `${title} ${signedMoney(amount)}`, detail, 'event');
+  }
+}
+
+function advance(game, steps, rng, mayTransfer) {
+  const player = currentPlayer(game);
+  const board = boardFor(game);
+  const route = routeFor(board, player.position);
+  for (let moved = 0; moved < steps; moved += 1) {
+    player.position = stepPosition(route, player.position);
+    game.skill?.turn.path.push(player.position);
+    stampMission(game, player.position);
+    if (player.position === route.from) {
+      player.cash += route.bonus;
+      record(game, `${player.name} 领取${route.label || '一圈'}旅费 ${signedMoney(route.bonus)}。`);
+    }
+    const tile = board.tiles[player.position];
+    if (mayTransfer && tile.type === 'transfer') {
+      game.phase = 'transfer';
+      game.result = { remaining: steps - moved - 1 };
+      record(game, `${player.name} 抵达${tile.name}，准备选择路线。`);
+      return;
+    }
+  }
+  const tile = board.tiles[player.position];
+  record(game, `${player.name} 抵达${tile.name}。`);
+  if (tile.type === 'province') resolveProvince(game, tile);
+  else resolveSpecial(game, tile, rng);
+}
+
+function diceTotal(game) {
+  return game.dice[0] + game.dice[1];
+}
+
+function movementSteps(game) {
+  return Math.max(1, diceTotal(game) + (game.skill?.turn.delta ?? 0));
+}
+
+function rollDice(game, rng = Math.random) {
+  if (game.phase !== 'roll') return false;
+  game.dice = [1 + Math.floor(rng() * 6), 1 + Math.floor(rng() * 6)];
+  game.phase = 'move';
+  record(game, `${currentPlayer(game).name} 掷出 ${diceTotal(game)} 点。`);
+  return true;
+}
+
+function movePawn(game, rng = Math.random) {
+  if (game.phase !== 'move') return false;
+  advance(game, movementSteps(game), rng, true);
+  return true;
+}
+
+function chooseRoute(game, transfer, rng = Math.random) {
+  if (game.phase !== 'transfer') return false;
+  const player = currentPlayer(game);
+  const board = boardFor(game);
+  const station = board.tiles[player.position];
+  if (transfer) {
+    player.position = station.destination;
+    if (game.skill) {
+      game.skill.turn.switched = true;
+      game.skill.turn.path.push(player.position);
+    }
+    record(game, `${player.name} 经${station.name}进入${routeFor(board, player.position).label}。`);
+  } else {
+    record(game, `${player.name} 沿${routeFor(board, player.position).label}继续前行。`);
+  }
+  advance(game, game.result.remaining, rng, false);
+  return true;
+}
+
+function acceptOffer(game, rng = Math.random) {
+  if (game.phase !== 'offer') return false;
+  const player = currentPlayer(game);
+  const { cost, kind } = game.result;
+  if (player.cash < cost) return false;
+  const holding = game.holdings[player.position];
+  if (kind === 'buy' ? (holding || reservedByOther(game, player.position)) : holding?.owner !== game.current) return false;
+  const tile = boardFor(game).tiles[player.position];
+  player.cash -= cost;
+  if (kind === 'buy') {
+    game.holdings[player.position] = { owner: game.current, level: 0, invested: cost };
+    record(game, `${player.name} 花费 ${money(cost)} 开设了${tile.shop}。`);
+    finishAction(game, `开设${tile.shop}`, `同行旅人来访时，支付租金 ${money(rentFor(game, player.position))}。`);
+  } else {
+    holding.invested = shopInvestment(tile, holding) + cost;
+    holding.level += 1;
+    const rent = money(rentFor(game, player.position));
+    record(game, `${player.name} 升级了${tile.shop}，租金升至 ${rent}。`);
+    finishAction(game, `${tile.shop}升级成功`, `现在每次来访的租金是 ${rent}。`);
+  }
+  chargeUpgradeSurcharge(game, game.current);
+  revealHomeReward(game, player.position, game.holdings[player.position].level + 1, rng);
+  return true;
+}
+
+function answerQuiz(game, answer) {
+  if (game.phase !== 'quiz' || answer === game.result.hiddenOption) return false;
+  const player = currentPlayer(game);
+  const question = questions[game.result.question];
+  const correct = answer === question.correct;
+  const bonus = quizBonus + (game.result.extra ?? 0);
+  if (correct) player.cash += bonus;
+  record(game, correct ? `${player.name} 答对风物问答 ${signedMoney(bonus)}。` : `${player.name} 参加了风物问答。`);
+  finishAction(game, correct ? `答对了 ${signedMoney(bonus)}` : `答案是「${question.answers[question.correct]}」`, question.note, 'quiz-result');
+  return true;
+}
+
+function advanceTurn(game) {
+  leaveSkillTurn(game);
+  do {
+    game.current = (game.current + 1) % game.players.length;
+    if (game.current === 0) game.round += 1;
+  } while (currentPlayer(game).bankrupt);
+  game.phase = 'roll';
+  game.result = null;
+  game.dice = null;
+  enterSkillTurn(game);
+}
+
+function nextTurn(game) {
+  if (!['offer', 'done'].includes(game.phase)) return false;
+  advanceTurn(game);
+  return true;
+}

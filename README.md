@@ -1,2 +1,22 @@
-# shanhe-city-online
-山河城市大富翁
+# 山河大富翁
+
+2 至 4 人联机国风桌游。内外双圈共 63 座城市，新局每人 500 旅费，包含随机本命城市、20 张技能卡、文化任务、店铺交易和四人组队。
+
+[在线试玩](https://shanhe-city-online.pages.dev/)
+
+## 上传到 GitHub
+
+解压后，把 `shanhe`、`shanhe-cloudflare`、`README.md` 和 `.gitignore` 放在同一个仓库根目录，两个源码文件夹保持并列。
+
+## 构建 Cloudflare Pages 发布包
+
+在仓库根目录运行以下命令，需要安装 Node.js 和 Python 3。
+
+```powershell
+node shanhe-cloudflare/build.mjs
+python shanhe-cloudflare/package-pages.py
+```
+
+生成的 `shanhe-cloudflare/shanhe-city-online-pages.zip` 可上传到 Cloudflare Pages。联机服务通过 `DB` 绑定访问 D1。新建数据库时，使用 `shanhe-cloudflare/migrations/0001_rooms.sql` 初始化房间表。部署到现有游戏站点时，使用其生产环境的 D1 绑定。
+
+`wrangler.jsonc` 中的数据库 ID 用于本地测试。向 GitHub 推送提交会更新源码仓库。自动更新游戏站点可按需配置 GitHub Actions。
