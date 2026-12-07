@@ -8,6 +8,7 @@ const startCash = 500;
 const passBonus = 200;
 const restBonus = 90;
 const quizBonus = 120;
+const transferFare = 35;
 const upgradeCosts = [110, 160];
 const logLimit = 150;
 const money = (value) => `${value < 0 ? '−' : ''}¥${Math.abs(value).toLocaleString('zh-CN')}`;
@@ -283,12 +284,14 @@ function chooseRoute(game, transfer, rng = Math.random) {
   const board = boardFor(game);
   const station = board.tiles[player.position];
   if (transfer) {
+    if (player.cash < transferFare) return false;
+    player.cash -= transferFare;
     player.position = station.destination;
     if (game.skill) {
       game.skill.turn.switched = true;
       game.skill.turn.path.push(player.position);
     }
-    record(game, `${player.name} 经${station.name}进入${routeFor(board, player.position).label}。`);
+    record(game, `${player.name} 支付 ${money(transferFare)}，经${station.name}换乘到${routeFor(board, player.position).label}。`);
   } else {
     record(game, `${player.name} 沿${routeFor(board, player.position).label}继续前行。`);
   }

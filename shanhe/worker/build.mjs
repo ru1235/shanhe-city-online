@@ -21,6 +21,7 @@ const web = {
   '/ui.js': asset(js, read('dist/ui.js')),
   '/play-ui.js': asset(js, read('dist/play-ui.js')),
   '/skills-ui.js': asset(js, read('dist/skills-ui.js')),
+  '/chat.js': asset(js, read('dist/chat.js')),
   '/online.js': asset(js, read('dist/online.js')),
   '/shanshui.jpg': asset('image/jpeg', readFileSync(new URL('dist/shanshui.jpg', root)).toString('base64')),
   '/card-art.jpg': asset('image/jpeg', readFileSync(new URL('dist/card-art.jpg', root)).toString('base64')),

@@ -5,6 +5,8 @@ const turnDuration = 90 * 1000;
 const roomPattern = /^[A-HJ-NP-Z2-9]{8}$/;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const recoveryPattern = /^[a-f0-9]{32}$/;
+const chatLimit = 50;
+const chatCooldown = 1200;
 
 class RoomError extends Error {
   constructor(status, message, reason) {
@@ -94,10 +96,49 @@ function snapshot(code, revision, state, seat) {
   };
 }
 
-async function findRoom(db, code, now) {
-  const row = await db.prepare('SELECT revision, state FROM rooms WHERE code = ? AND expires > ?').bind(code, now).first();
+async function findRoom(db, code, now, includeChat = false) {
+  const query = includeChat
+    ? 'SELECT rooms.revision, rooms.state, room_chats.revision AS chat_revision, room_chats.messages FROM rooms LEFT JOIN room_chats ON rooms.code = room_chats.code WHERE rooms.code = ? AND rooms.expires > ?'
+    : 'SELECT revision, state FROM rooms WHERE code = ? AND expires > ?';
+  const row = await db.prepare(query).bind(code, now).first();
   if (!row) throw new RoomError(404, '没有找到房间。请核对房间码或请房主重新建房。');
-  return { revision: row.revision, state: JSON.parse(row.state) };
+  return {
+    revision: row.revision, state: JSON.parse(row.state),
+    chatRevision: row.chat_revision ?? 0, chatMessages: row.messages,
+  };
+}
+
+function readRoomChanges(request, code, revision, state, seat, chatRevision, chatMessages) {
+  const tag = request.headers.get('If-None-Match') ?? '';
+  const [, previousRoom, previousChat] = tag.match(/^"(\d+)(?::(\d+))?"$/) ?? [];
+  const sameRoom = Number(previousRoom) === revision;
+  const sameChat = previousRoom && previousChat === undefined || Number(previousChat) === chatRevision;
+  if (sameRoom && sameChat) return new Response(null, { status: 304, headers: { 'Cache-Control': 'no-store' } });
+  return reply({
+    room: sameRoom ? undefined : snapshot(code, revision, state, seat),
+    chat: sameChat ? undefined : { revision: chatRevision, messages: JSON.parse(chatMessages ?? '[]') },
+  });
+}
+
+async function postRoomChat(db, request, code, member, now) {
+  const { message } = await payload(request);
+  const text = typeof message === 'string' ? message.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim() : '';
+  if (!text || [...text].length > 240) throw new RoomError(400, '请输入 1 至 240 个字符。');
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const row = await db.prepare('SELECT revision, messages FROM room_chats WHERE code = ?').bind(code).first();
+    const revision = (row?.revision ?? 0) + 1;
+    const messages = JSON.parse(row?.messages ?? '[]');
+    if (messages.some((line) => line.name === member.name && now - line.time < chatCooldown)) {
+      throw new RoomError(429, '发送太快，请稍等一下。');
+    }
+    const next = [...messages.slice(-(chatLimit - 1)), { id: revision, name: member.name, text, time: now }];
+    const saved = row ? await db.prepare('UPDATE room_chats SET revision = ?, messages = ? WHERE code = ? AND revision = ?')
+      .bind(revision, JSON.stringify(next), code, row.revision).run()
+      : await db.prepare('INSERT INTO room_chats (code, messages) VALUES (?, ?) ON CONFLICT (code) DO NOTHING')
+        .bind(code, JSON.stringify(next)).run();
+    if (saved.meta.changes === 1) return reply({ chat: { revision, messages: next } }, 201);
+  }
+  throw new RoomError(409, '聊天正在更新，请再试一次。');
 }
 
 async function updateRoom(db, code, revision, state, now) {
@@ -274,7 +315,7 @@ async function roomRequest(request, env, ctx) {
   const now = Date.now();
   const pathname = new URL(request.url).pathname;
   if (pathname === '/api/rooms' && request.method === 'POST') return createRoom(db, request, now, ctx);
-  const [, code, operation] = pathname.match(/^\/api\/rooms\/([^/]+)(?:\/(join|action|recovery|recover))?$/) ?? [];
+  const [, code, operation] = pathname.match(/^\/api\/rooms\/([^/]+)(?:\/(join|action|recovery|recover|chat))?$/) ?? [];
   if (!code || !roomPattern.test(code)) throw new RoomError(404, '房间码无效。');
   if (operation === 'join' && request.method === 'POST') return joinRoom(db, request, code, now);
   if (operation === 'recover' && request.method === 'POST') return recoverRoom(db, request, code, now);
@@ -283,17 +324,16 @@ async function roomRequest(request, env, ctx) {
   if (!tokenPattern.test(token)) throw new RoomError(401, '请先加入房间。');
   const key = await digest(token);
   if (operation === 'recovery' && request.method === 'POST') return issueRecovery(db, request, code, now, key);
-  let { revision, state } = await findRoom(db, code, now);
+  const polling = !operation && request.method === 'GET';
+  let { revision, state, chatRevision, chatMessages } = await findRoom(db, code, now, polling);
   const seat = state.members.findIndex((member) => member.key === key);
   if (seat === -1) throw new RoomError(403, '这个席位已失效。已有新续局码时，可用它回房。');
+  if (operation === 'chat' && request.method === 'POST') return postRoomChat(db, request, code, state.members[seat], now);
   if (upgradeRoom(state, now)) {
     if (!(await updateRoom(db, code, revision, state, now))) throw new RoomError(409, '房间已更新，正在同步。');
     revision += 1;
   }
-  if (!operation && request.method === 'GET') {
-    if (request.headers.get('If-None-Match') === `"${revision}"`) return new Response(null, { status: 304, headers: { 'Cache-Control': 'no-store' } });
-    return reply({ room: snapshot(code, revision, state, seat) });
-  }
+  if (polling) return readRoomChanges(request, code, revision, state, seat, chatRevision, chatMessages);
   if (operation !== 'action' || request.method !== 'POST') throw new RoomError(405, '不支持此操作。');
 
   const data = await payload(request);

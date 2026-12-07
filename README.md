@@ -1,6 +1,6 @@
 # 山河大富翁
 
-2 至 4 人联机国风桌游。内外双圈共 63 座城市，新局每人 500 旅费，包含随机本命城市、20 张技能卡、文化任务、店铺交易和四人组队。
+2 至 4 人联机国风桌游。内外双圈共 63 座城市，新局每人 500 旅费，包含随机本命城市、20 张技能卡、房间聊天、文化任务、店铺交易和四人组队。换乘到另一圈需支付 35 旅费。
 
 [在线试玩](https://shanhe-city-online.pages.dev/)
 
@@ -17,6 +17,6 @@ node shanhe-cloudflare/build.mjs
 python shanhe-cloudflare/package-pages.py
 ```
 
-生成的 `shanhe-cloudflare/shanhe-city-online-pages.zip` 可上传到 Cloudflare Pages。联机服务通过 `DB` 绑定访问 D1。新建数据库时，使用 `shanhe-cloudflare/migrations/0001_rooms.sql` 初始化房间表。部署到现有游戏站点时，使用其生产环境的 D1 绑定。
+生成的 `shanhe-cloudflare/shanhe-city-online-pages.zip` 可上传到 Cloudflare Pages。联机服务通过 `DB` 绑定访问 D1。新建数据库时，按文件名顺序执行 `shanhe-cloudflare/migrations/` 下的 SQL。部署到现有游戏站点时，使用其生产环境的 D1 绑定，并确保已执行聊天迁移。
 
 `wrangler.jsonc` 中的数据库 ID 用于本地测试。向 GitHub 推送提交会更新源码仓库。自动更新游戏站点可按需配置 GitHub Actions。

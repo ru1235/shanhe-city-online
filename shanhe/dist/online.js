@@ -122,7 +122,7 @@ async function requestRoom(path, { body, token, revision } = {}) {
     error.reason = data.reason;
     throw error;
   }
-  if (!data.room && !data.left) throw new Error('暂时无法连接到房间，请重试。');
+  if (!data.room && !data.left && !data.chat) throw new Error('暂时无法连接到房间，请重试。');
   return data;
 }
 
@@ -198,6 +198,7 @@ function reflectRoom(next) {
     if (oldPhase && oldPhase !== 'ended' && game.phase === 'ended' && !elements.dialog.open) showResult();
   }
   renderWaiting();
+  placeRoomChat();
   stateMessage('');
 }
 
@@ -207,6 +208,7 @@ function leaveRoom(message = '', forget = false, recoverCode = '') {
   room = null;
   game = null;
   credential = null;
+  resetRoomChat();
   clearPawnFeedback();
   if (elements.dialog.open) elements.dialog.close();
   history.replaceState(null, '', recoverCode ? roomURL(recoverCode) : location.pathname);
@@ -232,11 +234,13 @@ async function syncRoom() {
   syncing = true;
   const connection = credential;
   try {
-    const result = await requestRoom(`/${connection.code}`, { token: connection.token, revision: room?.revision });
+    const revision = room ? `${room.revision}:${roomChatRevision}` : undefined;
+    const result = await requestRoom(`/${connection.code}`, { token: connection.token, revision });
     if (credential !== connection) return;
     if (result) {
       if (!room) rememberSeat(connection);
-      reflectRoom(result.room);
+      if (result.room) reflectRoom(result.room);
+      if (result.chat) receiveRoomChat(result.chat);
     } else stateMessage('');
   } catch (error) {
     if (credential !== connection) return;

@@ -435,3 +435,22 @@ dialog::backdrop { background: #24271fd0; }
   .die.rolling { animation: none; }
   .primary-button:active { transform: none; }
 }
+#arena-chat:empty { display: none; }
+.chat-panel { padding: 0; }
+#lobby-chat .chat-panel { margin-top: 12px; }
+.chat-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 9px 13px; color: var(--ink); font-weight: 750; cursor: pointer; list-style: none; }
+.chat-panel summary::-webkit-details-marker { display: none; }
+.chat-panel summary::after { content: '展开'; flex: none; margin-inline-start: auto; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.chat-panel[open] summary::after { content: '收起'; }
+.chat-count { border-radius: 12px; background: #efe1be; color: #683a23; padding: 2px 7px; font-size: .7rem; }
+.chat-body { padding: 0 12px 12px; }
+.chat-empty { color: var(--muted); padding: 5px 1px; font-size: .81rem; }
+.chat-list { list-style: none; display: grid; gap: 6px; max-height: 214px; overflow-y: auto; margin: 7px 0; padding: 0; }
+.chat-list li { min-width: 0; border-radius: 5px; background: #f4eddf; padding: 5px 8px; font-size: .82rem; overflow-wrap: anywhere; }
+.chat-list .chat-mine { background: #e8eee1; }
+.chat-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; color: #385743; }
+.chat-meta time { color: var(--muted); font-size: .7rem; flex: none; }
+.chat-list p { margin: 2px 0 0; }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.chat-form input { min-width: 0; min-height: 38px; border: 1px solid #c9b99d; border-radius: 6px; padding: 6px 8px; background: #fffcf4; }
+.chat-form button { min-height: 38px; padding: 5px 11px; }

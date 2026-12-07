@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+__pycache__/
+/shanhe-cloudflare/shanhe-city-online-pages.zip

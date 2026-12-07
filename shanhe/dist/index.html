@@ -6,16 +6,17 @@
   <meta name="theme-color" content="#f6f2e9">
   <meta name="description" content="2–4 人联机对战，在内外双圈走访 63 座城市，经营地方文化小店。">
   <title>山河大富翁</title>
-  <link rel="stylesheet" href="style.css?v=skills">
+  <link rel="stylesheet" href="style.css?v=chat">
   <script src="regions.js" defer></script>
   <script src="cities.js" defer></script>
   <script src="match-play.js" defer></script>
   <script src="skills.js" defer></script>
-  <script src="game.js?v=skills" defer></script>
-  <script src="ui.js?v=skills" defer></script>
+  <script src="game.js?v=chat" defer></script>
+  <script src="ui.js?v=chat" defer></script>
   <script src="play-ui.js?v=skills" defer></script>
   <script src="skills-ui.js" defer></script>
-  <script src="online.js?v=skills" defer></script>
+  <script src="chat.js" defer></script>
+  <script src="online.js?v=chat" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -68,6 +69,20 @@
           </form>
         </div>
         <div id="waiting-panel" hidden></div>
+        <div id="lobby-chat">
+          <details class="panel chat-panel" id="room-chat" hidden>
+            <summary><span>房间聊天</span><span class="chat-count" id="chat-count" hidden></span></summary>
+            <div class="chat-body">
+              <p class="chat-empty" id="chat-empty">还没有消息，和同行旅人打个招呼。</p>
+              <ol id="chat-list" class="chat-list" role="log" aria-label="房间消息" aria-relevant="additions"></ol>
+              <form id="chat-form" class="chat-form">
+                <input id="chat-input" aria-label="输入聊天消息" placeholder="给房间里的旅人留言" maxlength="480" autocomplete="off" required>
+                <button type="submit" class="primary-button">发送</button>
+              </form>
+              <p class="room-message" id="chat-status" role="status"></p>
+            </div>
+          </details>
+        </div>
         <p id="lobby-message" class="room-message" role="status"></p>
         <button type="button" class="text-button deck-link" data-open="skill-library">浏览 20 张技能卡</button>
       </section>
@@ -128,6 +143,8 @@
           <span class="visually-hidden" id="movement-announcement" role="status"></span>
           <p class="room-message" id="arena-message" role="status"></p>
         </section>
+
+        <div id="arena-chat"></div>
 
         <section class="panel players-panel">
           <div class="panel-heading"><h2>同行旅人</h2><div class="players-tools"><span class="panel-meta" id="mode-label"></span><button type="button" class="text-button small-button" data-action="recovery-dialog">续局码</button></div></div>

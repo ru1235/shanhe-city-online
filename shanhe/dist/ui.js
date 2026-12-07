@@ -302,9 +302,11 @@ function turnContent() {
   if (game.phase === 'transfer') {
     const { remaining } = game.result;
     const next = routeFor(board, tile.destination).label;
-    const message = remaining ? `还有 ${remaining} 步，选好路线后继续。` : '选择下一回合从哪一圈出发。';
+    const routeMessage = remaining ? `还有 ${remaining} 步，选好路线后继续。` : '选择下一回合从哪一圈出发。';
+    const canTransfer = player.cash >= transferFare;
+    const message = `${routeMessage} 换圈 ${money(transferFare)}。${mine && !canTransfer ? '当前旅费不足。' : ''}`;
     return [`<strong>${tile.name}</strong><span class="message-detail">${message}</span>`,
-      turnButton(`换乘到${next}`, 'switch', true, locked) + turnButton('留在本圈', 'stay', false, locked)];
+      turnButton(`换乘到${next} · ${money(transferFare)}`, 'switch', true, locked || !canTransfer) + turnButton('留在本圈', 'stay', false, locked)];
   }
   if (game.phase === 'quiz') {
     const question = questions[game.result.question];
@@ -439,7 +441,7 @@ function showTile(index, fromAlmanac = false) {
 function showRules() {
   const cityMap = infoBoard() === cityBoard;
   const routing = cityMap ? '从左下角在外圈启程，沿底边向右行进。外圈绕行补给 ¥200，内圈绕行补给 ¥130。' : `从左下角启程，按骰子点数沿棋盘底边向右行进。每次经过或抵达启程格领取 ${money(passBonus)}。`;
-  const transfer = cityMap ? '<li><strong>换乘。</strong>外圈有 39 城，内圈有 24 城。经过或停在南站、东站时可换圈，剩余点数在选定路线继续行走。一次掷骰只做一次换乘选择。</li>' : '';
+  const transfer = cityMap ? `<li><strong>换乘。</strong>外圈有 39 城，内圈有 24 城。经过或停在南站、东站时，支付 ${money(transferFare)} 可换到另一圈，留在本圈免费。剩余点数在选定路线继续行走，一次掷骰只做一次换乘选择。</li>` : '';
   const matchRules = cityMap ? `<li><strong>文化任务。</strong>新对局开始时每位旅人抽一条三城路线。路过或停在目标城市都可集章，集齐一次性领取 ${money(missionReward)}。</li>
     <li><strong>店铺交易。</strong>可出价买店、用店换店，或用一间店加旅费换店。收到提案的人同意后，店铺与旅费一并转移，店铺保留等级。</li>
     <li><strong>本命城市。</strong>开局随机分配不同城市。任何旅人都能在空地开店。由本命旅人持有该城店铺时，从 1 级起租金加 20%。</li>
