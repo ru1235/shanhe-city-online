@@ -291,6 +291,12 @@ dialog::backdrop { background: #24271fd0; }
 .trade-inbox p { margin: 3px 0 7px; overflow-wrap: anywhere; }
 .trade-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .trade-actions button { min-height: 36px; padding: 5px 10px; }
+.trade-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
+.trade-terms fieldset { min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #d9c9a9; border-radius: 6px; }
+.trade-terms legend { padding: 0 4px; font-size: .86rem; font-weight: 750; }
+.trade-shops { max-height: 168px; overflow-y: auto; margin-top: 6px; }
+.trade-shop { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: .82rem; cursor: pointer; }
+.trade-shop input { flex: none; }
 .deck-link { margin-top: 10px; color: #386052; }
 .journey-kit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-column: 1 / -1; gap: 6px; margin-top: 8px; }
 .journey-kit button { display: grid; gap: 1px; min-height: 47px; padding: 5px 9px; border: 1px solid #a9b59a; border-radius: 6px; background: #edf0e2; color: #274c3b; text-align: left; }
@@ -314,8 +320,9 @@ dialog::backdrop { background: #24271fd0; }
 .skill-option select { min-width: 0; }
 .skill-unavailable { color: #6d604d; font-size: .73rem; text-align: center; }
 .debt-list { display: grid; gap: 7px; list-style: none; padding: 0; }
-.debt-list li { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 8px; border: 1px solid #d9c9a9; border-radius: 6px; background: #f9efdc; }
+.debt-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px; padding: 8px; border: 1px solid #d9c9a9; border-radius: 6px; background: #f9efdc; }
 .debt-list small { display: block; color: var(--muted); }
+.debt-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .debt-list button { flex: none; }
 @media (max-width: 410px) {
   .skill-grid { gap: 7px; }

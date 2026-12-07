@@ -271,9 +271,10 @@ function turnContent() {
       turnButton('查看结算', 'result', true) + turnButton('返回大厅', 'lobby')];
   }
   if (game.phase === 'debt') {
-    const description = mine ? '按店铺投入的七成回收。还清后可以掷骰。' : `等待${escapeText(player.name)}出售店铺。`;
-    return [`<strong>待还 ${money(-player.cash)}</strong><span class="message-detail">${description}</span>`,
-      mine ? '<button type="button" class="primary-button" data-open="debt">卖店还债</button>' : ''];
+    const reason = game.result?.kind === 'rent' ? '租金' : game.result?.kind === 'event' ? '事件费用' : '技能欠款';
+    const description = mine ? '选择店铺降级或出售。' : `等待${escapeText(player.name)}选择如何还款。`;
+    return [`<strong>${reason}还差 ${money(debtShortfall(game))}</strong><span class="message-detail">${description}${room.debtGrace ? ' 正在等待重连。' : ''}</span>`,
+      mine ? '<button type="button" class="primary-button" data-open="debt">选择还款方式</button>' : ''];
   }
   if (game.phase === 'skill-pick') {
     const description = mine ? '已获得选牌机会，挑一张加入手牌。' : `等待${escapeText(player.name)}选择技能卡。`;
@@ -443,17 +444,17 @@ function showRules() {
   const routing = cityMap ? '从左下角在外圈启程，沿底边向右行进。外圈绕行补给 ¥200，内圈绕行补给 ¥130。' : `从左下角启程，按骰子点数沿棋盘底边向右行进。每次经过或抵达启程格领取 ${money(passBonus)}。`;
   const transfer = cityMap ? `<li><strong>换乘。</strong>外圈有 39 城，内圈有 24 城。经过或停在南站、东站时，支付 ${money(transferFare)} 可换到另一圈，留在本圈免费。剩余点数在选定路线继续行走，一次掷骰只做一次换乘选择。</li>` : '';
   const matchRules = cityMap ? `<li><strong>文化任务。</strong>新对局开始时每位旅人抽一条三城路线。路过或停在目标城市都可集章，集齐一次性领取 ${money(missionReward)}。</li>
-    <li><strong>店铺交易。</strong>可出价买店、用店换店，或用一间店加旅费换店。收到提案的人同意后，店铺与旅费一并转移，店铺保留等级。</li>
+    <li><strong>交易与赠送。</strong>双方各自填写愿意给出的旅费和店铺。一方可以留空，另一方免费赠送。对方同意后同时转移资产，店铺保留等级。</li>
     <li><strong>本命城市。</strong>开局随机分配不同城市。任何旅人都能在空地开店。由本命旅人持有该城店铺时，从 1 级起租金加 20%。</li>
     <li><strong>技能卡。</strong>亲自开设本命城市的店铺可从 01 至 04 中自选一张。每次升到新等级从 05 至 20 的余牌随机翻两张选一张，最多领三张。全桌每张牌只有一份，打出后退场，每个回合最多用一张。</li>
-    <li><strong>技能欠款。</strong>扣费交给银行，余额可以为负。下次自己的回合掷骰前要按投入的 70% 卖店还债，卖完仍欠款就破产。群扣也影响队友。</li>
+    <li><strong>技能欠款。</strong>扣费交给银行，余额可以为负。下次自己的回合掷骰前，用店铺降级或出售来还款。群扣也影响队友。</li>
     <li><strong>双人组队。</strong>四人房可选组队。第 1、3 位为赤队，第 2、4 位为青队。队友可互赠旅费。对方全队破产即获胜，结算按两队总资产排名。</li>` : '';
   showDialog('游戏规则', `<ol class="rules-list">
     <li><strong>出发。</strong>每位旅人起步有 ${money(startCash)}。先掷骰看点数，再点「前进」走棋。${routing}</li>${transfer}
     <li><strong>经营。</strong>停在空地可以开设本地文化店铺。停在别人的店铺要付租金。</li>
-    <li><strong>升级。</strong>再次停在自己的店铺可以升级以提高租金，最多升至 3 级。开店和升级需要足额旅费。</li>
+    <li><strong>升级和租金。</strong>再次停在自己的店铺可以升级，最高 3 级。1、2、3 级收取基础租金的 ${rentMultipliers.join('、')} 倍。开店和升级需要足额旅费。</li>
     <li><strong>探访。</strong>特殊站点会触发市集、节庆、工坊、补给或文化问答。点棋盘上的地块可查看风物介绍。</li>
-    ${matchRules}<li><strong>破产。</strong>现金付不起租金或事件费用时，系统按开店和升级投入的一半回收店铺，优先卖回收价低的店。卖完仍付不起就破产，转为观战。</li>
+    ${matchRules}<li><strong>还款与破产。</strong>现金付不起时，房主自己选择出售店铺或降一级。银行按剩余店铺投入或该级实际升级费的 70% 返还。付清后继续对局，资产用完仍付不清就破产。每次还款操作有 90 秒，超时后另有 90 秒重连，仍未操作则弃局。</li>
     <li><strong>个人赛获胜。</strong>对局轮数不限。最后一位留在场上的玩家获胜。</li>
     </ol><p class="dialog-summary">邀请 2–4 人联机。每个回合最多 90 秒，超时会自动结算回合。</p>
     ${cityMap ? '<div class="dialog-actions"><button type="button" class="soft-button" data-open="skill-library">技能卡图鉴</button></div>' : ''}`);

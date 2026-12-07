@@ -10,6 +10,7 @@ const restBonus = 90;
 const quizBonus = 120;
 const transferFare = 35;
 const upgradeCosts = [110, 160];
+const rentMultipliers = [1.25, 2.5, 4.5];
 const logLimit = 150;
 const money = (value) => `${value < 0 ? '−' : ''}¥${Math.abs(value).toLocaleString('zh-CN')}`;
 const signedMoney = (value) => value < 0 ? money(value) : `+${money(value)}`;
@@ -38,8 +39,8 @@ function record(game, text, player = game.current) {
 
 function rentFor(game, position, holding = game.holdings[position]) {
   const tile = boardFor(game).tiles[position];
-  const normal = Math.round(tile.rent * [1, 1.65, 2.35][holding.level]);
-  return game.players[holding.owner].home === position ? Math.round(normal * 1.2) : normal;
+  const homeBonus = game.players[holding.owner].home === position ? 1.2 : 1;
+  return Math.round(tile.rent * rentMultipliers[holding.level] * homeBonus);
 }
 
 function holdingsCount(game, player) {
@@ -48,8 +49,19 @@ function holdingsCount(game, player) {
 
 function shopInvestment(tile, holding) {
   if (holding.invested !== undefined) return holding.invested;
-  const upgrades = upgradeCosts.slice(0, holding.level).reduce((sum, amount) => sum + amount, 0);
+  const upgrades = (holding.paidUpgrades ?? upgradeCosts.slice(0, holding.level)).reduce((sum, amount) => sum + amount, 0);
   return tile.price + upgrades;
+}
+
+function paidShopUpgrades(tile, holding) {
+  if (holding.paidUpgrades) return holding.paidUpgrades;
+  const costs = upgradeCosts.slice(0, holding.level);
+  if (costs.length && holding.invested !== undefined) {
+    // Old saves recorded the total only. Assign up to one repair discount to the last upgrade.
+    const listPrice = tile.price + costs.reduce((sum, cost) => sum + cost, 0);
+    costs[costs.length - 1] -= Math.min(80, Math.max(0, listPrice - holding.invested));
+  }
+  return costs;
 }
 
 function netWorth(game, id) {
@@ -66,32 +78,6 @@ function netWorth(game, id) {
 function standings(game) {
   return game.players.map((player, i) => ({ player, id: i, worth: netWorth(game, i) }))
     .sort((a, b) => Number(Boolean(a.player.bankrupt)) - Number(Boolean(b.player.bankrupt)) || b.worth - a.worth);
-}
-
-function sellShopsToCover(game, id, amount) {
-  const player = game.players[id];
-  if (player.cash >= amount) return;
-  const board = boardFor(game);
-  const shops = Object.entries(game.holdings).filter(([, holding]) => holding.owner === id)
-    .map(([position, holding]) => ({
-      position,
-      value: Math.floor(shopInvestment(board.tiles[position], holding) / 2),
-    })).sort((a, b) => a.value - b.value);
-  for (const { position, value } of shops) {
-    delete game.holdings[position];
-    player.cash += value;
-    record(game, `${player.name} 卖出${board.tiles[position].shop}，收回 ${money(value)}。`, id);
-    if (player.cash >= amount) break;
-  }
-}
-
-function collectPayment(game, amount, creditor = null) {
-  const player = currentPlayer(game);
-  sellShopsToCover(game, game.current, amount);
-  const paid = Math.min(player.cash, amount);
-  player.cash -= paid;
-  if (creditor !== null) game.players[creditor].cash += paid;
-  return paid;
 }
 
 function markBankrupt(game, id, shortfall) {
@@ -128,16 +114,79 @@ function bankruptCurrentPlayer(game, shortfall) {
   if (!finishIfDecided(game)) advanceTurn(game);
 }
 
+const isSettlingDebt = (game, seat) => game.phase === 'debt' && game.current === seat;
+const debtRefund = (amount) => Math.floor(amount * 7 / 10);
+const debtShortfall = (game) => (game.result?.amount ?? 0) - currentPlayer(game).cash;
+
+function debtShops(game) {
+  const board = boardFor(game);
+  return Object.entries(game.holdings).flatMap(([position, holding]) => {
+    if (holding.owner !== game.current) return [];
+    const tile = board.tiles[position];
+    const downgrade = holding.level ? debtRefund(paidShopUpgrades(tile, holding).at(-1)) : null;
+    return [{ position: Number(position), refund: debtRefund(shopInvestment(tile, holding)), downgrade }];
+  });
+}
+
+function failDebt(game, timedOut = false) {
+  const player = currentPlayer(game);
+  const shortfall = debtShortfall(game);
+  if (game.result?.kind === 'rent' && player.cash > 0) {
+    const owner = game.players[game.result.owner];
+    owner.cash += player.cash;
+    record(game, `${player.name} 向 ${owner.name} 支付剩余旅费 ${money(player.cash)} 抵扣租金。`);
+  }
+  if (timedOut) {
+    for (const { position } of debtShops(game)) delete game.holdings[position];
+    record(game, `${player.name} 还款超时，按弃局处理，名下店铺回到银行。`);
+  }
+  bankruptCurrentPlayer(game, shortfall);
+}
+
+function beginDebt(game, expense = null) {
+  game.phase = 'debt';
+  game.result = expense;
+  if (!holdingsCount(game, game.current)) failDebt(game);
+  else record(game, `${currentPlayer(game).name} 还差 ${money(debtShortfall(game))}，须自行出售店铺或降级还款。`);
+}
+
+function settleDebtWithShop(game, position, downgrade = false) {
+  if (!isSettlingDebt(game, game.current) || !ownsShop(game, game.current, position)) return false;
+  const holding = game.holdings[position];
+  if (downgrade && !holding.level) return false;
+  const tile = boardFor(game).tiles[position];
+  const investment = shopInvestment(tile, holding);
+  const player = currentPlayer(game);
+  let refund = debtRefund(investment);
+  if (downgrade) {
+    holding.paidUpgrades = [...paidShopUpgrades(tile, holding)];
+    const cost = holding.paidUpgrades.pop();
+    holding.level -= 1;
+    holding.invested = investment - cost;
+    refund = debtRefund(cost);
+    record(game, `${player.name} 将${tile.shop}降到 ${holding.level + 1} 级，收回 ${money(refund)}。`);
+  } else {
+    delete game.holdings[position];
+    record(game, `${player.name} 向银行卖出${tile.shop}，收回 ${money(refund)}。`);
+  }
+  player.cash += refund;
+  if (debtShortfall(game) <= 0) {
+    if (game.result?.amount !== undefined) completeExpense(game, game.result);
+    else {
+      game.phase = 'roll';
+      game.result = null;
+      record(game, `${player.name} 已还清欠款，可以掷骰。`);
+    }
+  } else if (!holdingsCount(game, game.current)) failDebt(game);
+  return true;
+}
+
 function upgradeFixedRoundGame(game) {
   delete game.limit;
   if (game.log.length > logLimit) game.log.length = logLimit;
-  game.players.forEach((player, id) => {
-    if (player.cash >= 0) return;
-    // Older games already credited the recipient when recording a negative balance.
-    sellShopsToCover(game, id, 0);
-    if (player.cash < 0) markBankrupt(game, id, -player.cash);
-  });
-  if (!finishIfDecided(game) && currentPlayer(game).bankrupt) advanceTurn(game);
+  if (finishIfDecided(game)) return;
+  if (currentPlayer(game).bankrupt) advanceTurn(game);
+  else if (game.phase === 'roll' && currentPlayer(game).cash < 0) beginDebt(game);
 }
 
 function drawIndex(game, deck, length, rng) {
@@ -182,19 +231,30 @@ function resolveProvince(game, tile) {
 
 function payRent(game, discount = 0) {
   if (game.phase !== 'rent') return false;
-  const player = currentPlayer(game);
-  const tile = boardFor(game).tiles[player.position];
   const { amount, owner } = game.result;
-  const rent = amount - discount;
-  const paid = collectPayment(game, rent, owner);
-  record(game, `${player.name} 向 ${game.players[owner].name} 支付 ${tile.shop}租金 ${money(paid)}。`);
-  if (paid < rent) {
-    bankruptCurrentPlayer(game, rent - paid);
-    return true;
-  }
-  if (game.skill) game.skill.turn.rent = { owner, paid };
-  finishAction(game, `支付租金 ${money(rent)}`, `收租人为${game.players[owner].name}。${tile.story}`, 'rent');
+  chargeExpense(game, { kind: 'rent', amount: amount - discount, owner });
   return true;
+}
+
+function completeExpense(game, expense) {
+  const { kind, amount, owner, title, detail } = expense;
+  const player = currentPlayer(game);
+  player.cash -= amount;
+  if (kind === 'rent') {
+    const tile = boardFor(game).tiles[player.position];
+    game.players[owner].cash += amount;
+    if (game.skill) game.skill.turn.rent = { owner, paid: amount };
+    record(game, `${player.name} 向 ${game.players[owner].name} 支付 ${tile.shop}租金 ${money(amount)}。`);
+    finishAction(game, `支付租金 ${money(amount)}`, `收租人为${game.players[owner].name}。${tile.story}`, 'rent');
+  } else {
+    record(game, `${player.name} 遇到「${title}」，支付 ${money(amount)}。`);
+    finishAction(game, `${title} ${signedMoney(-amount)}`, detail, 'event');
+  }
+}
+
+function chargeExpense(game, expense) {
+  if (currentPlayer(game).cash < expense.amount) beginDebt(game, expense);
+  else completeExpense(game, expense);
 }
 
 function resolveSpecial(game, tile, rng) {
@@ -216,16 +276,11 @@ function resolveSpecial(game, tile, rng) {
     const deck = decks[tile.type];
     const [title, detail, amount] = deck[drawIndex(game, tile.type, deck.length, rng)];
     if (amount < 0) {
-      const paid = collectPayment(game, -amount);
-      record(game, `${player.name} 遇到「${title}」，应付 ${money(-amount)}，实付 ${money(paid)}。`);
-      if (paid < -amount) {
-        bankruptCurrentPlayer(game, -amount - paid);
-        return;
-      }
-    } else {
-      player.cash += amount;
-      record(game, `${player.name} 遇到「${title}」 ${signedMoney(amount)}。`);
+      chargeExpense(game, { kind: 'event', amount: -amount, title, detail });
+      return;
     }
+    player.cash += amount;
+    record(game, `${player.name} 遇到「${title}」 ${signedMoney(amount)}。`);
     finishAction(game, `${title} ${signedMoney(amount)}`, detail, 'event');
   }
 }
@@ -313,6 +368,7 @@ function acceptOffer(game, rng = Math.random) {
     record(game, `${player.name} 花费 ${money(cost)} 开设了${tile.shop}。`);
     finishAction(game, `开设${tile.shop}`, `同行旅人来访时，支付租金 ${money(rentFor(game, player.position))}。`);
   } else {
+    holding.paidUpgrades = [...paidShopUpgrades(tile, holding), cost];
     holding.invested = shopInvestment(tile, holding) + cost;
     holding.level += 1;
     const rent = money(rentFor(game, player.position));
@@ -346,6 +402,7 @@ function advanceTurn(game) {
   game.result = null;
   game.dice = null;
   enterSkillTurn(game);
+  if (currentPlayer(game).cash < 0) beginDebt(game);
 }
 
 function nextTurn(game) {

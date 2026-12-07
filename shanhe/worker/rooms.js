@@ -91,7 +91,7 @@ function snapshot(code, revision, state, seat) {
   return {
     code, revision, seat, capacity: state.capacity, board: state.board ?? originalBoard.id,
     mode: state.mode ?? 'classic',
-    deadline: state.deadline, time: Date.now(),
+    deadline: state.deadline, debtGrace: Boolean(state.debtGrace), time: Date.now(),
     members: state.members.map(({ name }) => ({ name })), game: visibleGame(state.game, seat),
   };
 }
@@ -235,7 +235,9 @@ function applyPlayerAction(game, seat, data) {
   if (seat !== game.current) return false;
   if (action === 'use-skill') return useSkill(game, seat, data.id, data.value, randomFraction);
   if (action === 'claim-skill') return claimSkill(game, data.id);
-  if (action === 'debt-sell') return sellForDebt(game, data.position);
+  if (action === 'debt-sell' || action === 'debt-downgrade') {
+    return settleDebtWithShop(game, data.position, action === 'debt-downgrade');
+  }
   if (action === 'roll') return rollDice(game, randomFraction);
   if (action === 'move') return movePawn(game, randomFraction);
   if (action === 'switch' || action === 'stay') return chooseRoute(game, action === 'switch', randomFraction);
@@ -248,14 +250,6 @@ function applyPlayerAction(game, seat, data) {
 
 function autoFinishTurn(game) {
   const seat = game.current;
-  if (game.phase === 'debt') {
-    const shops = debtShops(game).sort((first, second) => first.refund - second.refund);
-    for (const { position } of shops) {
-      if (game.current !== seat || game.phase !== 'debt') break;
-      sellForDebt(game, position);
-    }
-    if (game.current !== seat || game.phase === 'ended') return;
-  }
   if (game.phase === 'roll') rollDice(game, randomFraction);
   if (game.phase === 'move') movePawn(game, randomFraction);
   if (game.current !== seat) return;
@@ -285,16 +279,34 @@ function applyRoomAction(state, seat, data, now) {
   const game = state.game;
   if (!game || game.phase === 'ended') return false;
   const previousPlayer = game.current;
+  const previousPhase = game.phase;
   if (now >= state.deadline) {
     if (action !== 'timeout') return false;
-    record(game, `${currentPlayer(game).name} 超时，本回合自动结算。`);
-    autoFinishTurn(game);
+    if (game.phase === 'debt') {
+      if (!state.debtGrace) {
+        state.debtGrace = true;
+        state.deadline = now + turnDuration;
+        record(game, `等待${currentPlayer(game).name}选择还款方式，追加 90 秒重连时间。`);
+        return true;
+      }
+      failDebt(game, true);
+    } else {
+      record(game, `${currentPlayer(game).name} 超时，本回合自动结算。`);
+      autoFinishTurn(game);
+    }
   } else if (!applyPlayerAction(game, seat, data)) {
     return false;
   }
   clearInvalidTrades(game);
-  if (game.phase === 'ended') state.deadline = null;
-  else if (game.current !== previousPlayer) state.deadline = now + turnDuration;
+  if (game.phase === 'ended') {
+    state.deadline = null;
+    delete state.debtGrace;
+  } else if (game.current !== previousPlayer ||
+      (game.phase === 'debt' || previousPhase === 'debt') &&
+      (game.phase !== previousPhase || action === 'debt-sell' || action === 'debt-downgrade')) {
+    state.deadline = now + turnDuration;
+    delete state.debtGrace;
+  }
   return true;
 }
 
@@ -302,10 +314,11 @@ function upgradeRoom(state, now) {
   const game = state.game;
   if (!game || game.phase === 'ended' || game.limit === undefined) return false;
   const previousPlayer = game.current;
+  const previousPhase = game.phase;
   upgradeFixedRoundGame(game);
   delete state.limit;
   if (game.phase === 'ended') state.deadline = null;
-  else if (game.current !== previousPlayer) state.deadline = now + turnDuration;
+  else if (game.current !== previousPlayer || game.phase === 'debt' && previousPhase !== 'debt') state.deadline = now + turnDuration;
   return true;
 }
 

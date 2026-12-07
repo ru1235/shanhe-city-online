@@ -74,8 +74,9 @@ function renderSkillHand() {
 }
 
 function showDebt() {
-  showDialog('卖店还债', '<div id="debt-panel"></div><p class="room-message" id="debt-feedback" role="status"></p>');
+  showDialog('店铺还款', '<div id="debt-panel"></div><p class="room-message" id="debt-feedback" role="status"></p>');
   renderDebtPanel();
+  showClock();
 }
 
 function renderDebtPanel() {
@@ -83,29 +84,35 @@ function renderDebtPanel() {
   if (!panel) return;
   const mine = game.players[room.seat];
   if (!isSettlingDebt(game, room.seat)) {
-    panel.innerHTML = `<p class="dialog-summary">${mine.bankrupt ? '出售全部店铺后仍有欠款，你已破产。' : `欠款结清。当前旅费 ${money(mine.cash)}。`}</p>
+    panel.innerHTML = `<p class="dialog-summary">${mine.bankrupt ? '本次还款未完成，你已破产。' : `欠款结清。当前旅费 ${money(mine.cash)}。`}</p>
       <div class="dialog-actions"><button type="button" class="primary-button" data-action="close">返回棋盘</button></div>`;
+    panel.debtMarkup = '';
     return;
   }
   const board = boardFor(game);
-  const items = debtShops(game).map(({ position, refund }) => {
+  const items = debtShops(game).map(({ position, refund, downgrade }) => {
     const tile = board.tiles[position];
     const level = game.holdings[position].level + 1;
     const label = `出售${tile.shop}，回收 ${money(refund)}`;
     return `<li><div><strong>${tile.name} · ${tile.shop}</strong><small>${level} 级店铺</small></div>
-      <button type="button" class="soft-button" data-debt-sell="${position}" aria-label="${label}">${money(refund)}</button></li>`;
+      <div class="debt-actions">
+        ${downgrade === null ? '' : `<button type="button" class="soft-button" data-debt-downgrade="${position}" aria-label="${tile.shop}降到 ${level - 1} 级，收回 ${money(downgrade)}">降一级 · +${money(downgrade)}</button>`}
+        <button type="button" class="soft-button" data-debt-sell="${position}" aria-label="${label}">卖整店 · +${money(refund)}</button>
+      </div></li>`;
   });
-  const markup = `<p class="dialog-summary">待还 <strong>${money(-mine.cash)}</strong> · 银行按投入的 70% 回收</p>
-    <p class="play-copy">点击店铺右侧的金额出售，直到还清欠款。</p><ul class="debt-list">${items.join('')}</ul>`;
+  const notice = room.debtGrace ? '还款已进入重连宽限，超时按弃局处理。' : '选择要降级或卖掉的店铺，资金足够时自动付清。';
+  const markup = `<p class="dialog-summary">还差 <strong>${money(debtShortfall(game))}</strong> · 银行回收 70%<span id="debt-clock"></span></p>
+    <p class="play-copy">${notice}</p><ul class="debt-list">${items.join('')}</ul>`;
   if (panel.debtMarkup !== markup) {
     panel.innerHTML = markup;
     panel.debtMarkup = markup;
   }
-  panel.querySelectorAll('[data-debt-sell]').forEach((button) => { button.disabled = Boolean(sending); });
+  panel.querySelectorAll('[data-debt-sell], [data-debt-downgrade]').forEach((button) => { button.disabled = Boolean(sending); });
 }
 
 function renderSkillUi() {
   const mine = game.players[room.seat];
+  if (elements.dialog.open) renderDebtPanel();
   byId('journey-kit').hidden = !game.skill;
   if (!game.skill) return;
   const home = boardFor(game).tiles[mine.home];
@@ -116,10 +123,7 @@ function renderSkillUi() {
   const canClaim = game.current === room.seat && game.phase === 'skill-pick';
   byId('hand-button').classList.toggle('can-claim', canClaim);
   byId('hand-count').textContent = canClaim ? '可选牌' : `${mine.hand.length} 张`;
-  if (elements.dialog.open) {
-    renderSkillHand();
-    renderDebtPanel();
-  }
+  if (elements.dialog.open) renderSkillHand();
 }
 
 Object.assign(openers, { 'skill-library': showSkillLibrary, 'skill-hand': showSkillHand, debt: showDebt });
@@ -141,7 +145,7 @@ document.addEventListener('submit', async (event) => {
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (!button || motion) return;
-  const { claimCard, useCard, debtSell } = button.dataset;
+  const { claimCard, useCard, debtSell, debtDowngrade } = button.dataset;
   if (claimCard !== undefined) {
     const feedback = byId('card-feedback');
     const id = Number(claimCard);
@@ -149,4 +153,5 @@ document.addEventListener('click', async (event) => {
   }
   if (useCard !== undefined) await sendAction('use-skill', { id: Number(useCard) });
   if (debtSell !== undefined) await sendAction('debt-sell', { position: Number(debtSell) }, byId('debt-feedback'));
+  if (debtDowngrade !== undefined) await sendAction('debt-downgrade', { position: Number(debtDowngrade) }, byId('debt-feedback'));
 });

@@ -97,6 +97,8 @@ function showClock() {
   if (!clock) return;
   const seconds = Math.max(0, Math.ceil((room.deadline - Date.now() - clockOffset) / 1000));
   clock.textContent = `${seconds} 秒`;
+  const debtClock = byId('debt-clock');
+  if (debtClock) debtClock.textContent = ` · 剩余 ${seconds} 秒`;
   if (seconds === 0 && !sending && !motion && !syncing && document.visibilityState === 'visible') sendAction('timeout');
 }
 

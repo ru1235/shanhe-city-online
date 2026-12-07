@@ -65,47 +65,12 @@ function claimSkill(game, id) {
   return true;
 }
 
-function debtRefund(game, position) {
-  return Math.floor(shopInvestment(boardFor(game).tiles[position], game.holdings[position]) * 7 / 10);
-}
-
-function debtShops(game) {
-  return Object.entries(game.holdings).flatMap(([position, holding]) =>
-    holding.owner === game.current ? [{ position: Number(position), refund: debtRefund(game, position) }] : []);
-}
-
-const isSettlingDebt = (game, seat) => game.phase === 'debt' && game.current === seat;
-
-function sellForDebt(game, position) {
-  if (game.phase !== 'debt' || !ownsShop(game, game.current, position)) return false;
-  const player = currentPlayer(game);
-  const refund = debtRefund(game, position);
-  delete game.holdings[position];
-  player.cash += refund;
-  record(game, `${player.name} 向银行卖出${boardFor(game).tiles[position].shop}，按投入的七成收回 ${money(refund)}。`);
-  if (player.cash >= 0) {
-    game.phase = 'roll';
-    record(game, `${player.name} 已还清欠款，可以掷骰。`);
-  } else if (!holdingsCount(game, game.current)) {
-    bankruptCurrentPlayer(game, -player.cash);
-  }
-  return true;
-}
-
 function enterSkillTurn(game) {
   if (!game.skill) return;
   const { reservation, surcharge } = game.skill;
   if (reservation?.seat === game.current) reservation.lastTurn = true;
   if (surcharge?.from === game.current) delete game.skill.surcharge;
   game.skill.turn = freshSkillTurn();
-  const cash = currentPlayer(game).cash;
-  if (cash >= 0) return;
-  if (holdingsCount(game, game.current)) {
-    game.phase = 'debt';
-    record(game, `${currentPlayer(game).name} 需先出售店铺还清 ${money(-cash)} 欠款。`);
-  } else {
-    bankruptCurrentPlayer(game, -cash);
-  }
 }
 
 function leaveSkillTurn(game) {

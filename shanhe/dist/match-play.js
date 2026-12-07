@@ -77,51 +77,61 @@ function ownsShop(game, seat, position) {
   return Number.isInteger(position) && game.holdings[position]?.owner === seat;
 }
 
-function cashPayer({ kind, from, to, payer }) {
-  return kind === 'mixed' && payer === 'to' ? to : from;
+function tradeAssets({ kind, wanted, offered, price, payer, fromAssets, toAssets }) {
+  // Previously saved offers and still-open clients used one shop per side.
+  if (kind === 'cash') return [{ shops: [], cash: price }, { shops: [wanted], cash: 0 }];
+  if (kind === 'swap') return [{ shops: [offered], cash: 0 }, { shops: [wanted], cash: 0 }];
+  if (kind === 'mixed') return [
+    { shops: [offered], cash: payer === 'to' ? 0 : price },
+    { shops: [wanted], cash: payer === 'to' ? price : 0 },
+  ];
+  return [fromAssets, toAssets];
+}
+
+function canGiveAssets(game, seat, assets) {
+  return Array.isArray(assets?.shops) && new Set(assets.shops).size === assets.shops.length &&
+    assets.shops.every((position) => ownsShop(game, seat, position)) &&
+    (assets.cash === 0 || canPay(game, seat, assets.cash));
 }
 
 function canTrade(game, trade) {
-  const { from, to, wanted, kind, price, offered } = trade;
+  const { from, to } = trade;
   if (from === to || !isPlaying(game, from) || !isPlaying(game, to) ||
-      isSettlingDebt(game, from) || isSettlingDebt(game, to) || !ownsShop(game, to, wanted)) return false;
-  if (kind === 'cash') return canPay(game, from, price);
-  if (!ownsShop(game, from, offered)) return false;
-  return kind === 'swap' || (kind === 'mixed' && canPay(game, cashPayer(trade), price));
+      isSettlingDebt(game, from) || isSettlingDebt(game, to)) return false;
+  const [fromAssets, toAssets] = tradeAssets(trade);
+  return canGiveAssets(game, from, fromAssets) && canGiveAssets(game, to, toAssets) &&
+    Boolean(fromAssets.cash || toAssets.cash || fromAssets.shops.length || toAssets.shops.length);
 }
 
 function proposeTrade(game, seat, data) {
   if (!game.trades || game.trades.some(({ from }) => from === seat)) return false;
-  const { to, wanted, kind } = data;
-  const terms = kind === 'cash' ? { price: data.price }
-    : kind === 'swap' ? { offered: data.offered }
-    : { offered: data.offered, price: data.price, payer: data.payer === 'to' ? 'to' : 'from' };
-  const trade = { id: game.nextTradeId, from: seat, to, wanted, kind, ...terms };
+  const [fromAssets, toAssets] = tradeAssets(data);
+  const trade = { id: game.nextTradeId, from: seat, to: data.to, fromAssets, toAssets };
   if (!canTrade(game, trade)) return false;
   game.nextTradeId += 1;
   game.trades.push(trade);
   return true;
 }
 
+function tradeAssetSummary(board, { shops, cash }) {
+  const assets = shops.map((position) => board.tiles[position].name);
+  if (cash) assets.push(`${money(cash)} 旅费`);
+  return assets.join('、');
+}
+
 function approveTrade(game, trade) {
-  const { from, to, wanted, kind, price, offered } = trade;
   if (!canTrade(game, trade)) return false;
-  const tile = boardFor(game).tiles;
-  game.holdings[wanted].owner = from;
-  if (kind === 'cash') {
-    transferCash(game, from, to, price);
-    record(game, `${game.players[from].name} 花费 ${money(price)} 向 ${game.players[to].name} 买下${tile[wanted].shop}。`, from);
-  } else {
-    game.holdings[offered].owner = to;
-    const swap = `${game.players[from].name} 和 ${game.players[to].name} 交换了${tile[offered].shop}与${tile[wanted].shop}`;
-    if (kind === 'mixed') {
-      const payer = cashPayer(trade);
-      transferCash(game, payer, payer === from ? to : from, price);
-      record(game, `${swap}，${game.players[payer].name} 补付 ${money(price)}。`, from);
-    } else {
-      record(game, `${swap}。`, from);
-    }
-  }
+  const { from, to } = trade;
+  const [fromAssets, toAssets] = tradeAssets(trade);
+  const board = boardFor(game);
+  const fromSummary = tradeAssetSummary(board, fromAssets);
+  const toSummary = tradeAssetSummary(board, toAssets);
+  for (const position of fromAssets.shops) game.holdings[position].owner = to;
+  for (const position of toAssets.shops) game.holdings[position].owner = from;
+  transferCash(game, from, to, fromAssets.cash - toAssets.cash);
+  const terms = [[from, to, fromSummary], [to, from, toSummary]].flatMap(([giver, receiver, assets]) =>
+    assets ? [`${game.players[giver].name} 给 ${game.players[receiver].name} ${assets}`] : []);
+  record(game, `交易成交，${terms.join('，')}。`, from);
   if (game.phase === 'offer' && game.result.kind === 'upgrade' &&
       !ownsShop(game, game.current, currentPlayer(game).position)) {
     finishAction(game, '这间店已通过交易转手', '你可以结束回合。');
