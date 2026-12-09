@@ -242,6 +242,12 @@ function turnButton(label, action, primary = false, disabled = false) {
 }
 
 function resultSummary(ranking) {
+  if (game.endReason === 'assets') {
+    const leaders = assetLeaders(game);
+    const names = leaders.map(({ name }) => escapeText(name)).join('、');
+    return { title: `${names}${leaders.length === 1 ? '获胜' : '并列第一'}`,
+      detail: `${assetRaceRounds} 轮资产赛 · 最高总资产 ${money(leaders[0].worth)}` };
+  }
   if (isTeamGame(game)) {
     return game.winnerTeam === null ? { title: '两队均已破产', detail: '' }
       : { title: `${teams[game.winnerTeam].name}获胜`, detail: '对手全队已破产' };
@@ -336,7 +342,8 @@ function renderTurn() {
   const board = boardFor(game);
   const place = board.tiles[position];
   const route = routeFor(board, position);
-  elements.round.innerHTML = game.phase === 'ended' ? '旅程结束' : `第 ${game.round} 轮<span id="turn-clock"></span>`;
+  const roundLabel = game.winRule === 'assets' ? `第 ${game.round} / ${assetRaceRounds} 轮` : `第 ${game.round} 轮`;
+  elements.round.innerHTML = game.phase === 'ended' ? '旅程结束' : `${roundLabel}<span id="turn-clock"></span>`;
   elements['turn-person'].innerHTML = game.phase === 'ended' ? '<strong>行程结算</strong>' : `${token(game.current)}<div>
     <div class="person-name">${escapeText(player.name)}</div>
     <div class="person-place">${game.current === room.seat ? '你 · ' : ''}${route.label || '当前位置'} · ${place.name}</div></div>`;
@@ -448,14 +455,14 @@ function showRules() {
     <li><strong>本命城市。</strong>开局随机分配不同城市。任何旅人都能在空地开店。由本命旅人持有该城店铺时，从 1 级起租金加 20%。</li>
     <li><strong>技能卡。</strong>亲自开设本命城市的店铺可从 01 至 04 中自选一张。每次升到新等级从 05 至 20 的余牌随机翻两张选一张，最多领三张。全桌每张牌只有一份，打出后退场，每个回合最多用一张。</li>
     <li><strong>技能欠款。</strong>扣费交给银行，余额可以为负。下次自己的回合掷骰前，用店铺降级或出售来还款。群扣也影响队友。</li>
-    <li><strong>双人组队。</strong>四人房可选组队。第 1、3 位为赤队，第 2、4 位为青队。队友可互赠旅费。对方全队破产即获胜，结算按两队总资产排名。</li>` : '';
+    <li><strong>双人组队。</strong>四人房可选组队。第 1、3 位为赤队，第 2、4 位为青队。队友可互赠旅费，资产赛按全队总资产排名。</li>` : '';
   showDialog('游戏规则', `<ol class="rules-list">
     <li><strong>出发。</strong>每位旅人起步有 ${money(startCash)}。先掷骰看点数，再点「前进」走棋。${routing}</li>${transfer}
     <li><strong>经营。</strong>停在空地可以开设本地文化店铺。停在别人的店铺要付租金。</li>
     <li><strong>升级和租金。</strong>再次停在自己的店铺可以升级，最高 3 级。1、2、3 级收取基础租金的 ${rentMultipliers.join('、')} 倍。开店和升级需要足额旅费。</li>
     <li><strong>探访。</strong>特殊站点会触发市集、节庆、工坊、补给或文化问答。点棋盘上的地块可查看风物介绍。</li>
     ${matchRules}<li><strong>还款与破产。</strong>现金付不起时，房主自己选择出售店铺或降一级。银行按剩余店铺投入或该级实际升级费的 70% 返还。付清后继续对局，资产用完仍付不清就破产。每次还款操作有 90 秒，超时后另有 90 秒重连，仍未操作则弃局。</li>
-    <li><strong>个人赛获胜。</strong>对局轮数不限。最后一位留在场上的玩家获胜。</li>
+    <li><strong>胜负。</strong>破产赛没有轮数上限。${assetRaceRounds} 轮资产赛每轮由在场玩家各走一回合，第 ${assetRaceRounds} 轮结束后，现金加店铺当前投入的总资产最高者获胜，同分并列。只剩一名玩家或一支队伍时提前获胜。</li>
     </ol><p class="dialog-summary">邀请 2–4 人联机。每个回合最多 90 秒，超时会自动结算回合。</p>
     ${cityMap ? '<div class="dialog-actions"><button type="button" class="soft-button" data-open="skill-library">技能卡图鉴</button></div>' : ''}`);
 }

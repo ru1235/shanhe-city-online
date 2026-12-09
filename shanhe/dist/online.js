@@ -137,12 +137,13 @@ function renderWaiting() {
   const { code, members, capacity, seat } = room;
   const host = seat === 0;
   const teamMode = room.mode === 'teams';
+  const winLabel = room.winRule === 'assets' ? `${assetRaceRounds} 轮资产赛` : '破产赛';
   const ready = members.length >= (teamMode ? 4 : 2);
   const waitingMessage = teamMode && !ready ? '满 4 人后开赛。第 1、3 位为赤队，第 2、4 位为青队。'
     : host ? (ready ? '可以开赛。' : '至少 2 人才可开赛。') : '等待房主开始比赛。';
   const roster = members.map(({ name }, index) => `<li>${token(index)}<strong>${escapeText(name)}</strong>
     ${teamMode ? teamBadge(index) : ''}${index === 0 || index === seat ? `<small>${index === 0 ? '房主' : ''}${index === seat ? (index === 0 ? ' · 你' : '你') : ''}</small>` : ''}</li>`).join('');
-  waiting.innerHTML = `<div class="room-kicker">${room.board === cityBoard.id ? '双圈城市棋盘' : '省份棋盘'} · ${members.length} / ${capacity} 人 · ${teamMode ? '双人组队' : '个人赛'}</div>
+  waiting.innerHTML = `<div class="room-kicker">${room.board === cityBoard.id ? '双圈城市棋盘' : '省份棋盘'} · ${members.length} / ${capacity} 人 · ${teamMode ? '双人组队' : '个人赛'} · ${winLabel}</div>
     <h2 class="room-code">${code}</h2>
     <div class="waiting-tools"><button type="button" class="soft-button" data-action="copy">复制邀请链接</button>
     <button type="button" class="soft-button" data-action="recovery-dialog">续局码</button></div>
@@ -323,7 +324,7 @@ async function enterRoom(form) {
   stateMessage(creating ? '正在创建房间…' : recovering ? '正在回到原座位…' : '正在加入房间…');
   try {
     const mode = data.get('mode');
-    const body = creating ? { name, capacity: mode === 'teams' ? 4 : Number(data.get('capacity')), board: cityBoard.id, mode }
+    const body = creating ? { name, capacity: mode === 'teams' ? 4 : Number(data.get('capacity')), board: cityBoard.id, mode, winRule: data.get('winRule') }
       : recovering ? { recovery, attempt: recoveryAttempt(code) } : { name };
     const result = await requestRoom(path, { body });
     credential = { code: result.room.code, token: result.token };

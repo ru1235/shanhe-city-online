@@ -91,6 +91,7 @@ function snapshot(code, revision, state, seat) {
   return {
     code, revision, seat, capacity: state.capacity, board: state.board ?? originalBoard.id,
     mode: state.mode ?? 'classic',
+    winRule: state.winRule ?? 'bankruptcy',
     deadline: state.deadline, debtGrace: Boolean(state.debtGrace), time: Date.now(),
     members: state.members.map(({ name }) => ({ name })), game: visibleGame(state.game, seat),
   };
@@ -158,7 +159,9 @@ async function createRoom(db, request, now, ctx) {
   if (mode !== 'classic' && (mode !== 'teams' || board !== cityBoard.id || data.capacity !== 4)) {
     throw new RoomError(400, '双人组队需要使用城市棋盘并开设四人房间。');
   }
-  const state = { capacity: data.capacity, board, mode, deadline: null, game: null,
+  const winRule = data.winRule ?? 'bankruptcy';
+  if (!['bankruptcy', 'assets'].includes(winRule)) throw new RoomError(400, '请选择有效的胜负规则。');
+  const state = { capacity: data.capacity, board, mode, winRule, deadline: null, game: null,
     members: [{ name: nickname(data.name, playerStyles[0].nickname), key }] };
   for (let i = 0; i < 4; i += 1) {
     const code = roomCode();
@@ -272,7 +275,7 @@ function applyRoomAction(state, seat, data, now) {
   if (action === 'start' && seat === 0 && !state.game && state.members.length >= minimumPlayers) {
     delete state.limit;
     state.game = newGame(state.members.map((member) => member.name), state.board ?? originalBoard.id,
-      { mode, rng: randomFraction });
+      { mode, winRule: state.winRule, rng: randomFraction });
     state.deadline = now + turnDuration;
     return true;
   }

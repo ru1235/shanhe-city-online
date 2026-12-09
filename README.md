@@ -4,6 +4,8 @@
 
 [在线试玩](https://shanhe-city-online.pages.dev/)
 
+建房时可选破产赛或 30 轮资产赛，两种胜负规则均支持个人赛和四人组队。资产赛打满 30 轮后按现金加店铺当前投入排名，同分并列。
+
 ## 上传到 GitHub
 
 解压后，把 `shanhe`、`shanhe-cloudflare`、`README.md` 和 `.gitignore` 放在同一个仓库根目录，两个源码文件夹保持并列。

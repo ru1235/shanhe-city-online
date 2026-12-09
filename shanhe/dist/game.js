@@ -9,6 +9,7 @@ const passBonus = 200;
 const restBonus = 90;
 const quizBonus = 120;
 const transferFare = 35;
+const assetRaceRounds = 30;
 const upgradeCosts = [110, 160];
 const rentMultipliers = [1.25, 2.5, 4.5];
 const logLimit = 150;
@@ -16,14 +17,14 @@ const money = (value) => `${value < 0 ? '−' : ''}¥${Math.abs(value).toLocaleS
 const signedMoney = (value) => value < 0 ? money(value) : `+${money(value)}`;
 const currentPlayer = (game) => game.players[game.current];
 
-function newGame(names, board = cityBoard.id, { mode = 'classic', rng = Math.random } = {}) {
+function newGame(names, board = cityBoard.id, { mode = 'classic', winRule = 'bankruptcy', rng = Math.random } = {}) {
   const players = names.map((name) => ({
     name,
     cash: startCash,
     position: 0,
   }));
   const game = {
-    board, players, current: 0, round: 1, phase: 'roll',
+    board, winRule, players, current: 0, round: 1, phase: 'roll',
     dice: null, result: null, drew: {}, holdings: {}, visited: [],
     log: [{ text: `旅程开启，每位旅人带着 ${money(startCash)} 出发。`, player: null }],
   };
@@ -78,6 +79,24 @@ function netWorth(game, id) {
 function standings(game) {
   return game.players.map((player, i) => ({ player, id: i, worth: netWorth(game, i) }))
     .sort((a, b) => Number(Boolean(a.player.bankrupt)) - Number(Boolean(b.player.bankrupt)) || b.worth - a.worth);
+}
+
+function assetLeaders(game) {
+  const eligible = isTeamGame(game) ? teamStandings(game).filter(({ survivors }) => survivors > 0)
+    : standings(game).filter(({ player }) => !player.bankrupt).map(({ player, id, worth }) => ({ name: player.name, id, worth }));
+  return eligible.filter(({ worth }) => worth === eligible[0]?.worth);
+}
+
+function finishAssetRace(game) {
+  const leaders = assetLeaders(game);
+  const winner = leaders.length === 1 ? leaders[0].id : null;
+  if (isTeamGame(game)) game.winnerTeam = winner;
+  else if (winner !== null) game.winner = winner;
+  game.endReason = 'assets';
+  game.phase = 'ended';
+  game.result = null;
+  const names = leaders.map(({ name }) => name).join('、');
+  record(game, `第 ${assetRaceRounds} 轮结束，${names}以总资产 ${money(leaders[0].worth)}${winner === null ? '并列第一' : '获胜'}。`, null);
 }
 
 function markBankrupt(game, id, shortfall) {
@@ -395,8 +414,15 @@ function answerQuiz(game, answer) {
 function advanceTurn(game) {
   leaveSkillTurn(game);
   do {
-    game.current = (game.current + 1) % game.players.length;
-    if (game.current === 0) game.round += 1;
+    const next = (game.current + 1) % game.players.length;
+    if (next === 0) {
+      if (game.winRule === 'assets' && game.round === assetRaceRounds) {
+        finishAssetRace(game);
+        return;
+      }
+      game.round += 1;
+    }
+    game.current = next;
   } while (currentPlayer(game).bankrupt);
   game.phase = 'roll';
   game.result = null;

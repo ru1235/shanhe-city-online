@@ -11,12 +11,12 @@
   <script src="cities.js" defer></script>
   <script src="match-play.js?v=repayment" defer></script>
   <script src="skills.js?v=repayment" defer></script>
-  <script src="game.js?v=repayment" defer></script>
-  <script src="ui.js?v=repayment" defer></script>
+  <script src="game.js?v=asset-race" defer></script>
+  <script src="ui.js?v=asset-race" defer></script>
   <script src="play-ui.js?v=repayment" defer></script>
   <script src="skills-ui.js?v=repayment" defer></script>
   <script src="chat.js" defer></script>
-  <script src="online.js?v=repayment" defer></script>
+  <script src="online.js?v=asset-race" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -54,6 +54,7 @@
           <form class="setup-form" id="create-room">
             <label class="field">昵称 <input name="name" maxlength="14" placeholder="赤羽旅人（可选）" autocomplete="off"></label>
             <label class="field">对战方式 <select name="mode"><option value="classic">个人赛</option><option value="teams">双人组队（4 人）</option></select></label>
+            <label class="field">胜负规则 <select name="winRule"><option value="bankruptcy">破产赛</option><option value="assets">30 轮资产赛</option></select></label>
             <label class="field">人数上限 <select name="capacity"><option value="2">2 人</option><option value="3">3 人</option><option value="4" selected>4 人</option></select></label>
             <button type="submit" class="primary-button">创建房间</button>
           </form>
