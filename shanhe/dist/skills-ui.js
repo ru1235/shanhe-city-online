@@ -101,8 +101,10 @@ function renderDebtPanel() {
       </div></li>`;
   });
   const notice = room.debtGrace ? '还款已进入重连宽限，超时按弃局处理。' : '选择要降级或卖掉的店铺，资金足够时自动付清。';
+  const incoming = game.trades?.filter(({ to }) => to === room.seat).length ?? 0;
+  const trades = game.trades ? `<button type="button" class="soft-button" data-open="trade">${incoming ? `查看交易 · ${incoming} 条提案` : '交易与赠送'}</button>` : '';
   const markup = `<p class="dialog-summary">还差 <strong>${money(debtShortfall(game))}</strong> · 银行回收 70%<span id="debt-clock"></span></p>
-    <p class="play-copy">${notice}</p><ul class="debt-list">${items.join('')}</ul>`;
+    <p class="play-copy">${notice}</p>${trades}<ul class="debt-list">${items.join('')}</ul>`;
   if (panel.debtMarkup !== markup) {
     panel.innerHTML = markup;
     panel.debtMarkup = markup;

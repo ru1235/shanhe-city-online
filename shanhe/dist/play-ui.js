@@ -93,7 +93,7 @@ function renderTrades() {
   if (!form) return;
   const seat = room.seat;
   const mine = game.players[seat];
-  const active = game.phase !== 'ended' && !mine.bankrupt && !isSettlingDebt(game, seat);
+  const active = game.phase !== 'ended' && !mine.bankrupt;
   const visibleTrades = game.trades.filter(({ from, to }) => from === seat || to === seat);
   const inbox = byId('trade-inbox');
   const rows = visibleTrades.map(tradeLine).join('');
@@ -106,8 +106,8 @@ function renderTrades() {
   const pending = visibleTrades.some(({ from }) => from === seat);
   const { recipient, fromCash, toCash } = form.elements;
   const available = game.players.flatMap((player, index) =>
-    index !== seat && isPlaying(game, index) && !isSettlingDebt(game, index)
-      ? [`<option value="${index}">${escapeText(player.name)}</option>`] : []).join('');
+    index !== seat && isPlaying(game, index)
+      ? [`<option value="${index}">${escapeText(player.name)}${isSettlingDebt(game, index) ? '（还债中）' : ''}</option>`] : []).join('');
   updateSelectOptions(recipient, available);
   form.hidden = !active || !available || pending;
   const target = available ? Number(recipient.value) : null;
@@ -156,7 +156,7 @@ function renderPlayTools() {
   byId('mission-button').textContent = mission.completed ? '文化任务 · 已完成'
     : `文化任务 · ${mission.visited.length}/${missionCards[mission.card].stops.length}`;
   const trade = byId('trade-button');
-  trade.hidden = !active || isSettlingDebt(game, room.seat);
+  trade.hidden = !active;
   trade.textContent = count ? `交易与赠送 · ${count} 条待处理` : '交易与赠送';
   trade.classList.toggle('has-proposals', count > 0);
   byId('aid-button').hidden = !active || !receivesAid(game, room.seat, myTeammate());

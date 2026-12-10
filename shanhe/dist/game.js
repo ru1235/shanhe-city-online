@@ -166,7 +166,20 @@ function beginDebt(game, expense = null) {
   game.phase = 'debt';
   game.result = expense;
   if (!holdingsCount(game, game.current)) failDebt(game);
-  else record(game, `${currentPlayer(game).name} 还差 ${money(debtShortfall(game))}，须自行出售店铺或降级还款。`);
+  else record(game, `${currentPlayer(game).name} 还差 ${money(debtShortfall(game))}，可通过店铺降级、出售${game.trades ? '或玩家交易' : ''}筹款。`);
+}
+
+function settleDebtAfterAssetsChange(game) {
+  if (debtShortfall(game) > 0) {
+    if (!holdingsCount(game, game.current)) failDebt(game);
+    return;
+  }
+  if (game.result?.amount !== undefined) completeExpense(game, game.result);
+  else {
+    game.phase = 'roll';
+    game.result = null;
+    record(game, `${currentPlayer(game).name} 已还清欠款，可以掷骰。`);
+  }
 }
 
 function settleDebtWithShop(game, position, downgrade = false) {
@@ -189,14 +202,7 @@ function settleDebtWithShop(game, position, downgrade = false) {
     record(game, `${player.name} 向银行卖出${tile.shop}，收回 ${money(refund)}。`);
   }
   player.cash += refund;
-  if (debtShortfall(game) <= 0) {
-    if (game.result?.amount !== undefined) completeExpense(game, game.result);
-    else {
-      game.phase = 'roll';
-      game.result = null;
-      record(game, `${player.name} 已还清欠款，可以掷骰。`);
-    }
-  } else if (!holdingsCount(game, game.current)) failDebt(game);
+  settleDebtAfterAssetsChange(game);
   return true;
 }
 

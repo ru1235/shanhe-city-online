@@ -96,8 +96,7 @@ function canGiveAssets(game, seat, assets) {
 
 function canTrade(game, trade) {
   const { from, to } = trade;
-  if (from === to || !isPlaying(game, from) || !isPlaying(game, to) ||
-      isSettlingDebt(game, from) || isSettlingDebt(game, to)) return false;
+  if (from === to || !isPlaying(game, from) || !isPlaying(game, to)) return false;
   const [fromAssets, toAssets] = tradeAssets(trade);
   return canGiveAssets(game, from, fromAssets) && canGiveAssets(game, to, toAssets) &&
     Boolean(fromAssets.cash || toAssets.cash || fromAssets.shops.length || toAssets.shops.length);
@@ -132,6 +131,7 @@ function approveTrade(game, trade) {
   const terms = [[from, to, fromSummary], [to, from, toSummary]].flatMap(([giver, receiver, assets]) =>
     assets ? [`${game.players[giver].name} 给 ${game.players[receiver].name} ${assets}`] : []);
   record(game, `交易成交，${terms.join('，')}。`, from);
+  if (isSettlingDebt(game, from) || isSettlingDebt(game, to)) settleDebtAfterAssetsChange(game);
   if (game.phase === 'offer' && game.result.kind === 'upgrade' &&
       !ownsShop(game, game.current, currentPlayer(game).position)) {
     finishAction(game, '这间店已通过交易转手', '你可以结束回合。');
